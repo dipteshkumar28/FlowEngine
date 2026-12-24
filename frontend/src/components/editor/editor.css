@@ -1,0 +1,332 @@
+.workspace-main:has(.workflow-editor) {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+}
+.workflow-editor {
+  display: grid;
+  grid-template-rows: auto auto minmax(415px, 1fr) auto;
+  min-height: calc(100vh - 54px);
+}
+.editor-heading,
+.editor-toolbar,
+.editor-warning {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--stroke);
+  background: var(--surface);
+}
+.editor-heading h1 {
+  font-size: 19px;
+  margin: 0;
+}
+.editor-heading small {
+  margin-left: auto;
+}
+.editor-primary {
+  margin-left: auto;
+}
+.editor-body {
+  display: flex;
+  min-height: 420px;
+}
+.editor-canvas {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.editor-canvas > .react-flow {
+  min-height: 420px;
+  height: min(67vh, 750px);
+  background: var(--canvas);
+}
+.editor-canvas .react-flow__background {
+  color: var(--stroke);
+}
+.editor-empty {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+}
+.editor-empty button {
+  pointer-events: auto;
+}
+.editor-library,
+.editor-inspector {
+  padding: 12px;
+  background: var(--surface);
+  overflow: auto;
+  max-height: min(67vh, 750px);
+}
+.editor-library {
+  width: 225px;
+  flex: 0 0 225px;
+  border-right: 1px solid var(--stroke);
+}
+.editor-inspector {
+  width: 280px;
+  flex: 0 0 280px;
+  border-left: 1px solid var(--stroke);
+}
+.editor-library header,
+.editor-inspector header,
+.execution-panel > header,
+.editor-data header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.editor-inspector h2 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.editor-library h2,
+.editor-inspector h2,
+.execution-panel h2,
+.editor-data h3 {
+  margin: 0;
+}
+.editor-library section {
+  margin-top: 12px;
+}
+.editor-library h3 {
+  font-size: 12px;
+  color: var(--muted);
+}
+.editor-library-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: grab;
+}
+.editor-library-item:hover {
+  background: var(--canvas);
+}
+.editor-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+.editor-tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  padding: 5px 8px;
+}
+.editor-tabs button[aria-pressed="true"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.editor-node {
+  width: 145px;
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  padding: 9px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  color: var(--ink);
+  box-shadow: 0 2px 4px #15182215;
+}
+.editor-node-selected {
+  outline: 2px solid var(--accent);
+}
+.editor-node[data-status="SUCCEEDED"] {
+  border-color: #279568;
+}
+.editor-node[data-status="RUNNING"] {
+  border-color: #6885e8;
+}
+.editor-node[data-status="FAILED"],
+.editor-node[data-status="FAILED_CONTINUED"] {
+  border-color: #d05e54;
+}
+.editor-node[data-status="SKIPPED"] {
+  opacity: 0.65;
+}
+.editor-node-icon {
+  border-radius: 6px;
+  color: #8f66db;
+  background: #8f66db22;
+  display: grid;
+  place-items: center;
+  width: 33px;
+  height: 34px;
+  flex: 0 0 33px;
+}
+.editor-node-icon[data-category="Triggers"] {
+  color: #e47857;
+  background: #e4785722;
+}
+.editor-node-icon[data-category="Logic"] {
+  color: #5485d1;
+  background: #5485d122;
+}
+.editor-node-icon[data-category="Utilities"] {
+  color: #379079;
+  background: #37907922;
+}
+.editor-node-label {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.editor-node-label small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+  font-size: 10px;
+}
+.editor-node .react-flow__handle {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+  border: 1px solid var(--surface);
+}
+.editor-add-port {
+  position: absolute;
+  left: calc(100% + 10px);
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 3px;
+  min-height: 14px;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.editor-add-port small {
+  font-size: 8px;
+}
+.editor-code,
+.editor-data pre,
+.editor-logs {
+  font:
+    12px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+}
+.execution-panel {
+  padding: 12px 14px;
+  border-top: 1px solid var(--stroke);
+  background: var(--surface);
+}
+.execution-panel > header {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.execution-panel > header .actions {
+  margin-left: auto;
+}
+.execution-status {
+  font-size: 12px;
+}
+.execution-grid {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.editor-data pre,
+.editor-table,
+.editor-logs {
+  overflow: auto;
+  max-height: 260px;
+  padding: 7px;
+  background: var(--canvas);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+}
+.editor-data pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.editor-table td,
+.editor-table th {
+  text-align: left;
+  padding: 5px;
+  border-bottom: 1px solid var(--stroke);
+}
+.editor-task-list {
+  display: grid;
+  gap: 3px;
+  max-height: 200px;
+  overflow: auto;
+}
+.editor-task-list button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  background: var(--canvas);
+  color: var(--ink);
+  border: 1px solid var(--stroke);
+  padding: 4px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.editor-task-list button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.editor-dialog-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.editor-dialog-list p {
+  margin: 0;
+}
+@media (max-width: 970px) {
+  .editor-library {
+    width: 165px;
+    flex-basis: 165px;
+  }
+  .editor-inspector {
+    width: 220px;
+    flex-basis: 220px;
+  }
+}
+@media (max-width: 900px) {
+  .editor-body {
+    flex-wrap: wrap;
+  }
+  .editor-canvas {
+    flex-basis: 100%;
+    order: -1;
+  }
+  .editor-library,
+  .editor-inspector {
+    flex: 1 1 230px;
+    min-width: 0;
+    max-height: 340px;
+  }
+  .execution-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

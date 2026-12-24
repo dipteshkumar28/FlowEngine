@@ -1,0 +1,128 @@
+name: flowengine-dev
+
+x-runtime-environment: &runtime-environment
+  DATABASE_URL: postgresql+asyncpg://flowengine:${FLOWENGINE_POSTGRES_PASSWORD:-flowengine-local-only}@postgres:5432/flowengine
+  REDIS_URL: redis://redis:6379/0
+
+x-runtime: &runtime
+  image: flowengine-dev-backend
+  profiles: [app]
+  env_file: ./backend/.env
+  environment: *runtime-environment
+  depends_on:
+    backend:
+      condition: service_healthy
+  stop_grace_period: 45s
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: flowengine
+      POSTGRES_PASSWORD: ${FLOWENGINE_POSTGRES_PASSWORD:-flowengine-local-only}
+      POSTGRES_DB: flowengine
+    ports:
+      - "127.0.0.1:25432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "flowengine", "-d", "flowengine"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "127.0.0.1:26379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  backend:
+    profiles: [app]
+    image: flowengine-dev-backend
+    build: ./backend
+    env_file: ./backend/.env
+    environment: *runtime-environment
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health/ready', timeout=3)"]
+      interval: 3s
+      timeout: 4s
+      retries: 15
+    ports:
+      - "127.0.0.1:8100:8100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8100 --no-access-log"
+  worker:
+    <<: *runtime
+    command: ["python", "-m", "app.workers"]
+    deploy:
+      replicas: 2
+  scheduler:
+    <<: *runtime
+    command: ["python", "-m", "app.scheduler"]
+  outbox:
+    <<: *runtime
+    command: ["python", "-m", "app.outbox"]
+  recovery:
+    <<: *runtime
+    command: ["python", "-m", "app.recovery"]
+  notifier:
+    <<: *runtime
+    command: ["python", "-m", "app.email.notifications"]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.config.file=/run/flowengine/prometheus-web.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+    ports:
+      - "127.0.0.1:29090:9090"
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./backend/infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./backend/infrastructure/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./backend/infrastructure/local/prometheus-web.yml:/run/flowengine/prometheus-web.yml:ro
+      - ./backend/infrastructure/local/metrics-token:/run/flowengine/metrics-token:ro
+      - prometheus-data:/prometheus
+  grafana:
+    image: grafana/grafana:12.3.8
+    profiles: [monitoring]
+    env_file: ./backend/infrastructure/local/grafana.env
+    environment:
+      GF_SECURITY_ADMIN_USER: operator
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: http://localhost:23000
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports:
+      - "127.0.0.1:23000:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+    volumes:
+      - ./backend/infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./backend/infrastructure/grafana/dashboards:/var/lib/grafana/provisioned:ro
+      - grafana-data:/var/lib/grafana
+  frontend:
+    profiles: [app]
+    build: ./frontend
+    env_file: ./frontend/.env
+    environment:
+      HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:3100:3100"
+volumes:
+  postgres-data:
+  grafana-data:
+  prometheus-data:

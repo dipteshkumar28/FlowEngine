@@ -1,0 +1,14 @@
+**/.env
+**/.env.*
+!**/.env.example
+**/.venv/
+**/node_modules/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+frontend/build/
+frontend/test-results/
+frontend/playwright-report/
+*.log
+frontend/.npm-cache/
+/backend/infrastructure/local/

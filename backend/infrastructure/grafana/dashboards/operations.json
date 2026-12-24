@@ -1,0 +1,320 @@
+{
+    "uid":  "flowengine-local",
+    "title":  "FlowEngine – Distributed Workflow Automation Platform",
+    "schemaVersion":  39,
+    "version":  1,
+    "refresh":  "15s",
+    "time":  {
+                 "from":  "now-30m",
+                 "to":  "now"
+             },
+    "panels":  [
+                   {
+                       "id":  1,
+                       "title":  "API p95 latency",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "flowengine-prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "histogram_quantile(0.95, sum by (le) (rate(flowengine_http_duration_seconds_bucket[5m])))"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "s"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  2,
+                       "title":  "API errors per second",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "flowengine-prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum(rate(flowengine_http_requests_total{status=~\"5..\"}[5m]))"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "reqps"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  3,
+                       "title":  "Executions per minute",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "flowengine-prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  7,
+                                       "w":  12,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "flowengine_executions_last_minute"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  4,
+                       "title":  "Outbox backlog and dead letters",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "flowengine-prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  7,
+                                       "w":  12,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "flowengine_outbox_pending",
+                                           "legendFormat":  "Unpublished outbox"
+                                       },
+                                       {
+                                           "refId":  "B",
+                                           "expr":  "flowengine_dead_letters",
+                                           "legendFormat":  "Dead letters"
+                                       },
+                                       {
+                                           "refId":  "C",
+                                           "expr":  "flowengine_redis_stream_length{stream=\"tasks\"}",
+                                           "legendFormat":  "Redis task stream"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  5,
+                       "title":  "Worker heartbeats and task retries",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "flowengine-prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  14,
+                                       "w":  12,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "flowengine_workers_active",
+                                           "legendFormat":  "Workers with live heartbeats"
+                                       },
+                                       {
+                                           "refId":  "B",
+                                           "expr":  "flowengine_task_retries",
+                                           "legendFormat":  "Durable task retries"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  6,
+                       "title":  "Scheduler lag",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "flowengine-prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  14,
+                                       "w":  12,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "flowengine_scheduler_lag_seconds"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "s"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  7,
+                       "title":  "PostgreSQL and Redis",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "flowengine-prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  21,
+                                       "w":  12,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "flowengine_dependency_up"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  8,
+                       "title":  "Component health",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "flowengine-prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  21,
+                                       "w":  12,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "flowengine_component_up"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  9,
+                       "title":  "CPU by runtime",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "flowengine-prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  28,
+                                       "w":  12,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum by (role) (rate(flowengine_component_cpu_seconds_total[2m])) or rate(process_cpu_seconds_total[2m])"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  10,
+                       "title":  "Memory by runtime",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "flowengine-prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  28,
+                                       "w":  12,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum by (role) (flowengine_component_memory_bytes) or process_resident_memory_bytes"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "bytes"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   }
+               ]
+}

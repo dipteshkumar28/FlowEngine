@@ -1,0 +1,51 @@
+groups:
+  - name: flowengine-local
+    rules:
+      - alert: FlowEngineMetricsUnavailable
+        expr: up{job="flowengine"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: FlowEngine metrics scrape failed
+      - alert: FlowEngineDependencyUnavailable
+        expr: flowengine_dependency_up == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: A FlowEngine dependency is unavailable
+      - alert: FlowEngineWorkersMissing
+        expr: flowengine_workers_active == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: No active worker heartbeat
+      - alert: FlowEngineTaskBacklog
+        expr: flowengine_outbox_pending > 100
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Task outbox backlog exceeds 100 messages
+      - alert: FlowEngineSchedulerLag
+        expr: flowengine_scheduler_lag_seconds > 60
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: An enabled workflow schedule is overdue
+      - alert: FlowEngineDispatcherMissing
+        expr: absent(flowengine_component_up{role="dispatcher"}) or max(flowengine_component_up{role="dispatcher"}) == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Outbox dispatcher is unavailable
+      - alert: FlowEngineSchedulerMissing
+        expr: absent(flowengine_component_up{role="scheduler"}) or max(flowengine_component_up{role="scheduler"}) == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Workflow scheduler is unavailable
+      - alert: FlowEngineRecoveryMissing
+        expr: absent(flowengine_component_up{role="recovery"}) or max(flowengine_component_up{role="recovery"}) == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Recovery process is unavailable

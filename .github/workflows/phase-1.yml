@@ -1,0 +1,62 @@
+name: FlowEngine – Distributed Workflow Automation Platform checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scan checked-out source for secrets
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/src:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 dir /src --redact=100 --no-banner
+      - name: Start local test infrastructure
+        run: |
+          docker compose up -d --wait postgres redis
+          docker run --detach --rm --name flowengine-phase4-redis-test --label com.flowengine.purpose=phase4-restart-test --publish 127.0.0.1:27379:6379 --tmpfs /data:rw redis:7.4-alpine
+      - name: Configure test environment
+        run: |
+          cp backend/.env.example backend/.env
+          cp frontend/.env.example frontend/.env
+          python -c 'import base64, json, pathlib, secrets; p = pathlib.Path("backend/.env"); content = p.read_text().replace("JWT_SECRET=", "JWT_SECRET=" + secrets.token_hex(48)); content = content.replace("FLOWENGINE_VAULT_ACTIVE_KEY=", "FLOWENGINE_VAULT_ACTIVE_KEY=ci"); p.write_text(content.replace("FLOWENGINE_VAULT_KEYS=", "FLOWENGINE_VAULT_KEYS=" + json.dumps({"ci": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()})))'
+      - name: Backend checks
+        working-directory: backend
+        env:
+          FLOWENGINE_PHASE4_DISPOSABLE_REDIS: 127.0.0.1:27379
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements-dev.txt
+          .venv/bin/alembic upgrade head
+          .venv/bin/alembic current
+          .venv/bin/alembic check
+          .venv/bin/ruff check app alembic tests scripts
+          .venv/bin/python -m pytest -q
+          .venv/bin/python -m pip_audit -r requirements.txt --strict
+      - name: Frontend checks
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --omit=dev --audit-level=high
+          npm audit --include=dev --json > npm-audit.json || test -s npm-audit.json
+          npm run lint
+          npm test -- --watchAll=false --runInBand
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Browser regression tests
+        working-directory: frontend
+        env:
+          DISPOSABLE_DEMO_EMAILS: ci-account@example.test,ci-workspace@example.test
+          FLOWENGINE_TEST_DISPOSABLE_DEMO_EMAIL: ci-account@example.test
+          FLOWENGINE_TEST_WORKSPACE_DEMO_EMAIL: ci-workspace@example.test
+        run: |
+          REDIS_URL=redis://localhost:26379/1 npm run test:e2e -- --grep-invert 'workspaces\.spec\.js'
+          REDIS_URL=redis://localhost:26379/2 npm run test:e2e -- tests/workspaces.spec.js

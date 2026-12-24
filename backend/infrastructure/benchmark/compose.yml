@@ -1,0 +1,73 @@
+name: flowengine-benchmark
+x-runtime: &runtime
+  image: flowengine-dev-backend
+  env_file: ../local/benchmark.env
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+  cpus: 1
+  mem_limit: 384m
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: flowengine
+      POSTGRES_USER: flowengine
+      POSTGRES_PASSWORD: disposable-benchmark-only
+    tmpfs: ["/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "flowengine", "-d", "flowengine"]
+      interval: 2s
+      retries: 20
+    cpus: 2
+    mem_limit: 512m
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs: ["/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 20
+    cpus: 1
+    mem_limit: 160m
+  backend:
+    <<: *runtime
+    environment:
+      APP_ENV: test
+    ports: ["127.0.0.1:18100:8100"]
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8100 --no-access-log"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health/ready', timeout=4)"]
+      interval: 2s
+      timeout: 5s
+      retries: 25
+  worker:
+    <<: *runtime
+    command: ["python", "-m", "app.workers"]
+    depends_on:
+      backend: {condition: service_healthy}
+    stop_grace_period: 40s
+  outbox:
+    <<: *runtime
+    command: ["python", "-m", "app.outbox"]
+    depends_on:
+      backend: {condition: service_healthy}
+  recovery:
+    <<: *runtime
+    command: ["python", "-m", "app.recovery"]
+    depends_on:
+      backend: {condition: service_healthy}
+
+  crash-worker:
+    <<: *runtime
+    profiles: [crash]
+    command: ["python", "/app/crash_worker.py"]
+    environment:
+      FLOWENGINE_HEARTBEAT_SECONDS: "1"
+      FLOWENGINE_HEARTBEAT_EXPIRATION: "4"
+      FLOWENGINE_TASK_LEASE_SECONDS: "5"
+    depends_on:
+      backend: {condition: service_healthy}
+    volumes:
+      - ./crash_worker.py:/app/crash_worker.py:ro

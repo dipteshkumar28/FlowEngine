@@ -1,0 +1,13 @@
+apiVersion: 1
+datasources:
+  - name: FlowEngine Prometheus
+    uid: flowengine-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    basicAuth: true
+    basicAuthUser: operator
+    secureJsonData:
+      basicAuthPassword: $FLOWENGINE_PROMETHEUS_PASSWORD
+    isDefault: true
+    editable: false
