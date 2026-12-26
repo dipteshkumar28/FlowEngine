@@ -1,5 +1,4 @@
 import asyncio
-import io
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from types import SimpleNamespace
@@ -8,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from PIL import Image
+from pyvips import Image
 from sqlalchemy import text
 
 from app import main
@@ -284,19 +283,19 @@ async def test_profile_theme_image_remote_and_all_device_logout():
         assert (
             await write(client, "PUT", "/profile/avatar/preset", json={"preset": "ocean"})
         ).json()["avatar_preset"] == "ocean"
-        raw = io.BytesIO()
-        Image.new("RGB", (40, 30), "teal").save(raw, "PNG")
+        raw = Image.black(40, 30).new_from_image([0, 128, 128]).pngsave_buffer()
         uploaded = await write(
             client,
             "PUT",
             "/profile/avatar/image",
-            content=raw.getvalue(),
+            content=raw,
             headers={"Content-Type": "image/png"},
         )
         assert uploaded.json()["avatar_version"]
         avatar = await client.get(API + "/profile/avatar/image")
         assert avatar.headers["content-type"] == "image/webp"
-        assert Image.open(io.BytesIO(avatar.content)).size == (256, 256)
+        output = Image.webpload_buffer(avatar.content)
+        assert (output.width, output.height) == (256, 256)
         assert (await write(client, "PUT", "/profile/avatar/preset", json={"preset": None})).json()[
             "avatar_version"
         ] is None

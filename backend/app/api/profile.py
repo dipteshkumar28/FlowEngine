@@ -1,8 +1,7 @@
-import io
 from uuid import UUID, uuid4
 
+import pyvips
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import select, update
 from starlette.concurrency import run_in_threadpool
 
@@ -116,14 +115,27 @@ async def avatar_preset(data: AvatarUpdate, db: DB, auth: Auth):
 
 def clean_image(raw: bytes):
     try:
-        with Image.open(io.BytesIO(raw), formats=["JPEG", "PNG", "WEBP"]) as img:
-            if img.width * img.height > 16_000_000:
-                raise ValueError("Image is too large")
-            image = ImageOps.fit(ImageOps.exif_transpose(img).convert("RGB"), (256, 256))
-            output = io.BytesIO()
-            image.save(output, format="WEBP", quality=85)
-            return output.getvalue()
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+        # Select a decoder explicitly so untrusted uploads cannot select other loaders.
+        if raw.startswith(b"\xff\xd8\xff"):
+            image = pyvips.Image.jpegload_buffer(raw, fail_on="truncated")
+        elif raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            image = pyvips.Image.pngload_buffer(raw, fail_on="truncated")
+        elif raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
+            image = pyvips.Image.webpload_buffer(raw, fail_on="truncated")
+        else:
+            raise ValueError("Unsupported image format")
+        if image.width * image.height > 16_000_000:
+            raise ValueError("Image is too large")
+        image = image.autorot().colourspace("srgb")
+        if image.hasalpha():
+            image = image.extract_band(0, n=3)
+        # Decode the bounded input before cropping so errors outside the crop are detected.
+        image = image.copy_memory()
+        side = min(image.width, image.height)
+        image = image.crop((image.width - side) // 2, (image.height - side) // 2, side, side)
+        image = image.thumbnail_image(256, height=256, size="both")
+        return image.webpsave_buffer(Q=85, keep="none")
+    except (pyvips.Error, ValueError) as exc:
         raise HTTPException(400, "Choose a valid PNG, JPEG or WebP image") from exc
 
 
