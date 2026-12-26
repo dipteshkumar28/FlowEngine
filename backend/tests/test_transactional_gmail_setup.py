@@ -2,6 +2,7 @@ import base64
 import hashlib
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from time import monotonic
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -33,7 +34,9 @@ def test_desktop_callback_binds_consent_to_state_and_pkce(monkeypatch):
 
         params, callback = {}, None
         monkeypatch.setattr(authorization.webbrowser, "open", open_consent)
-        clock = SimpleNamespace(monotonic=iter((0, 0, 0, 181)).__next__)
+        # Bound the test to 15 real seconds without assuming how many times the
+        # server polls before the browser thread reaches the callback.
+        clock = SimpleNamespace(monotonic=lambda: monotonic() * 12)
         monkeypatch.setattr(authorization, "time", clock)
         code, redirect, verifier, nonce = authorization.receive_code()
         callback.result()
