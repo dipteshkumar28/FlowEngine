@@ -40,7 +40,6 @@ jobs:
           .venv/bin/alembic check
           .venv/bin/ruff check app alembic tests scripts
           .venv/bin/python -m pytest -q
-          .venv/bin/python -m pip_audit -r requirements.txt --strict
       - name: Frontend checks
         working-directory: frontend
         run: |
@@ -60,3 +59,15 @@ jobs:
         run: |
           REDIS_URL=redis://localhost:26379/1 npm run test:e2e -- --grep-invert 'workspaces\.spec\.js'
           REDIS_URL=redis://localhost:26379/2 npm run test:e2e -- tests/workspaces.spec.js
+  python-dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Audit backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install "$(grep '^pip-audit==' requirements-dev.txt)"
+          python -m pip_audit -r requirements.txt --strict
