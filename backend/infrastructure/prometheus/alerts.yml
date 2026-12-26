@@ -49,3 +49,21 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: Recovery process is unavailable
+      - alert: FlowEngineExecutionFailureBurst
+        expr: flowengine_failed_executions_last_minute >= 5
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: Five or more workflow executions failed in the last minute
+      - alert: FlowEngineEmailDeliveryIssues
+        expr: flowengine_email_delivery_issues > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Unexpired email delivery failures or uncertain outcomes need review
+      - alert: FlowEngineNotifierMissing
+        expr: absent(flowengine_component_up{role="notifier"}) or max(flowengine_component_up{role="notifier"}) == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Transactional notification worker is unavailable

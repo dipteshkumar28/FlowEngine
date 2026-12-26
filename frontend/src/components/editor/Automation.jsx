@@ -1,12 +1,10 @@
 import { useState } from "react";
 import { useTenantAction, useTenantQuery } from "../../services/workspaces";
-import { errorMessage, write } from "../../services/api";
+import { api, errorMessage, write } from "../../services/api";
 
 const modes = ["ONCE", "DAILY", "WEEKLY", "MONTHLY", "INTERVAL", "CRON"];
 const sources = ["EMAIL", "FILE", "DATABASE", "POLLING", "GITHUB"];
-const apiOrigin = new URL(
-  process.env.REACT_APP_API_URL || "http://localhost:8100/api/v1",
-).origin;
+const apiOrigin = new URL(api.defaults.baseURL, window.location.origin).origin;
 
 function selectOptions(values) {
   return values.map((value) => <option key={value}>{value}</option>);

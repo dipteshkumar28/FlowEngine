@@ -29,6 +29,8 @@ from app.models.account import now
 from app.models.automation import Schedule
 from app.models.distributed import TaskAttempt, TaskMessage, WorkerHeartbeat
 from app.models.execution import Execution
+from app.models.mail import TransactionalMail
+from app.models.workspace import Invitation
 from app.queue.config import queue_settings
 
 REQUESTS = Counter(
@@ -98,12 +100,26 @@ async def database_metrics():
         await db.execute(text("SET LOCAL statement_timeout = '3000ms'"))
         counts = await db.execute(select(Execution.status, func.count()).group_by(Execution.status))
         states = [(list((state,)), total) for state, total in counts]
-        recent = await db.scalar(
-            select(func.count())
-            .select_from(Execution)
-            .where(
+        recent, failed = (await db.execute(
+            select(
+                func.count(),
+                func.count().filter(Execution.status.in_(["FAILED", "TIMED_OUT"])),
+            ).where(
                 Execution.finished_at >= stamp - timedelta(minutes=1),
                 Execution.status.in_(["SUCCEEDED", "FAILED", "CANCELLED", "TIMED_OUT"]),
+            )
+        )).one()
+        mail_failures = await db.scalar(
+            select(func.count()).select_from(TransactionalMail).where(
+                TransactionalMail.state.in_(["FAILED", "UNCERTAIN"]),
+                TransactionalMail.expires_at > stamp,
+            )
+        )
+        invite_failures = await db.scalar(
+            select(func.count()).select_from(Invitation).where(
+                Invitation.status == "PENDING",
+                Invitation.email_delivery.in_(["FAILED", "UNCERTAIN"]),
+                Invitation.expires_at > stamp,
             )
         )
         backlog = await db.scalar(
@@ -141,6 +157,13 @@ async def database_metrics():
             "Terminal executions in the previous minute",
             [],
             [([], recent)],
+        ),
+        ("flowengine_failed_executions_last_minute", "Failed executions in the previous minute", [], [([], failed)]),
+        (
+            "flowengine_email_delivery_issues",
+            "Unexpired email deliveries with failed or uncertain outcomes",
+            ["source"],
+            [(["transactional"], mail_failures), (["invitation"], invite_failures)],
         ),
         ("flowengine_outbox_pending", "Unpublished task records", [], [([], backlog)]),
         ("flowengine_dead_letters", "Durable dead-letter records", [], [([], dead)]),

@@ -111,8 +111,13 @@ test("signs up without an inbox, edits profile, persists theme, and revokes a re
       .getByRole("button", { name: "Sign out", exact: true })
       .click();
     await expect(deviceRow).toHaveCount(0);
-    await remote.reload();
-    await expect(remote).toHaveURL(/\/login$/);
+    // The original tab may already be redirecting after session revocation.
+    // Exercise the revoked browser session on a fresh protected navigation.
+    const api = process.env.FLOWENGINE_TEST_API_URL || "http://localhost:8100/api/v1";
+    expect((await device.request.get(api + "/auth/me")).status()).toBe(401);
+    const reopened = await device.newPage();
+    await reopened.goto("/dashboard");
+    await expect(reopened).toHaveURL(/\/login$/);
   } finally {
     await device.close();
   }

@@ -1,5 +1,8 @@
+import asyncio
 import re
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
@@ -8,6 +11,7 @@ from test_accounts import API, browser, create_account, write
 from test_engine import graph, node, setup, start
 from test_workspaces import decision, invite
 
+from app.api import live
 from app.db.session import Session
 from app.email.notifications import deliver_pending
 from app.models.account import now
@@ -139,6 +143,40 @@ async def test_metrics_require_operator_token_and_expose_real_gauges(monkeypatch
         assert 'flowengine_dependency_up{dependency="postgres"} 1.0' in result.text
         assert 'flowengine_dependency_up{dependency="redis"} 1.0' in result.text
         assert "flowengine_outbox_pending" in result.text and token not in result.text
+        assert "flowengine_failed_executions_last_minute" in result.text
+        assert 'flowengine_email_delivery_issues{source="transactional"}' in result.text
+        assert 'flowengine_email_delivery_issues{source="invitation"}' in result.text
+
+
+async def test_live_stream_cleans_up_when_transport_closes_before_receive(monkeypatch):
+    waiting = asyncio.Event()
+    cleaned = asyncio.Event()
+
+    async def receive():
+        waiting.set()
+        try:
+            await asyncio.Future()
+        finally:
+            cleaned.set()
+
+    async def send(_):
+        await waiting.wait()
+        raise RuntimeError("The transport has already closed")
+
+    subscription = AsyncMock()
+    pubsub = MagicMock()
+    pubsub.__aenter__.return_value = subscription
+    monkeypatch.setattr(live.redis, "pubsub", lambda **_: pubsub)
+    websocket = SimpleNamespace(
+        headers={"origin": live.settings.frontend_origin},
+        accept=AsyncMock(),
+        receive=receive,
+        send_json=send,
+    )
+    await live.stream(websocket, "audit:test", AsyncMock(return_value={"ready": True}))
+    subscription.subscribe.assert_awaited_once_with("audit:test")
+    assert cleaned.is_set()
+    pubsub.__aexit__.assert_awaited_once()
 
 
 async def test_runtime_audit_records_the_mutating_user_and_omits_variables():

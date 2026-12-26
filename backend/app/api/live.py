@@ -69,9 +69,13 @@ async def stream(websocket, channel, snapshot):
                 data = jsonable_encoder(await snapshot())
                 digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
                 if last != digest:
-                    await asyncio.wait_for(
-                        websocket.send_json({"type": "snapshot", "id": digest, "data": data}), 5
-                    )
+                    try:
+                        await asyncio.wait_for(
+                            websocket.send_json({"type": "snapshot", "id": digest, "data": data}), 5
+                        )
+                    except RuntimeError:
+                        # ASGI can close the transport before the receive task sees the disconnect.
+                        return
                     last = digest
                 poll = asyncio.create_task(subscription.get_message(timeout=5))
                 try:

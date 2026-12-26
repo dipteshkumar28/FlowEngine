@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -19,6 +21,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Scan checked-out source for secrets
         run: docker run --rm -v "$GITHUB_WORKSPACE:/src:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 dir /src --redact=100 --no-banner
+      - name: Scan Git history for secrets
+        run: docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src -v "$GITHUB_WORKSPACE:/src:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git /src --redact=100 --no-banner --log-opts="--all"
       - name: Start local test infrastructure
         run: |
           docker compose up -d --wait postgres redis
@@ -79,3 +83,73 @@ jobs:
         run: |
           python -m pip install "$(grep '^pip-audit==' requirements-dev.txt)"
           python -m pip_audit -r requirements.txt --strict
+  production-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production images
+        run: |
+          docker build --target production --tag flowengine-audit-api ./backend
+          docker build --target production --build-arg REACT_APP_API_URL=/api/v1 --tag flowengine-audit-web ./frontend
+      - name: Validate Prometheus alert rules
+        run: docker run --rm --entrypoint /bin/promtool -v "$GITHUB_WORKSPACE/backend/infrastructure/prometheus:/rules:ro" prom/prometheus:v3.5.0 check rules /rules/alerts.yml
+      - name: Smoke-test production images
+        run: |
+          cp backend/.env.example backend/.env
+          cp frontend/.env.example frontend/.env
+          docker compose -p flowengine-smoke up -d --wait postgres redis
+          database_password=$(docker compose -p flowengine-smoke exec -T postgres printenv POSTGRES_PASSWORD)
+          configuration="$RUNNER_TEMP/flowengine-smoke.env"
+          umask 077
+          cat > "$configuration" <<EOF
+          APP_ENV=production
+          JWT_SECRET=$(openssl rand -hex 32)
+          DATABASE_URL=postgresql+asyncpg://flowengine:${database_password}@postgres:5432/flowengine
+          REDIS_URL=redis://redis:6379/4
+          FRONTEND_ORIGIN=https://flowengine.example.test
+          COOKIE_SECURE=true
+          RECAPTCHA_HOSTNAME=flowengine.example.test
+          RECAPTCHA_SITE_KEY=$(openssl rand -hex 24)
+          RECAPTCHA_SECRET_KEY=$(openssl rand -hex 24)
+          EOF
+          docker run --rm --network flowengine-smoke_default --env-file "$configuration" flowengine-audit-api alembic upgrade head
+          docker run -d --name smoke-api --network flowengine-smoke_default --env-file "$configuration" -p 127.0.0.1:18102:8100 flowengine-audit-api
+          docker run -d --name smoke-web -p 127.0.0.1:13102:8080 flowengine-audit-web
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://127.0.0.1:18102/health/ready
+          curl -fsS --retry 10 --retry-delay 2 --retry-all-errors http://127.0.0.1:13102/dashboard -o "$RUNNER_TEMP/flowengine-index.html"
+          grep -q 'id="root"' "$RUNNER_TEMP/flowengine-index.html"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:13102/api/v1/auth/me)" = 404
+          test "$(docker exec smoke-api id -u)" != 0
+          test "$(docker exec smoke-web id -u)" != 0
+          docker exec smoke-api python -c 'from pyvips import Image; from app.api.profile import clean_image; result = Image.webpload_buffer(clean_image(Image.black(40, 30).pngsave_buffer())); assert (result.width, result.height, result.bands) == (256, 256, 3)'
+      - name: Scan production container dependencies
+        run: |
+          reports="$RUNNER_TEMP/flowengine-image-audit"
+          mkdir -p "$reports"
+          for image in api web; do
+            docker save "flowengine-audit-$image" -o "$RUNNER_TEMP/flowengine-audit-$image.tar"
+            docker run --rm -v "$RUNNER_TEMP:/input:ro" -v "$reports:/report" aquasec/trivy:0.77.0 image --scanners vuln --format json --output "/report/$image.json" --input "/input/flowengine-audit-$image.tar"
+          done
+          python - "$reports" <<'PY'
+          import collections
+          import json
+          import pathlib
+          import sys
+
+          blockers = 0
+          for path in sorted(pathlib.Path(sys.argv[1]).glob('*.json')):
+              results = json.loads(path.read_text())['Results']
+              counts = collections.Counter(
+                  finding['Severity'] for result in results
+                  for finding in result.get('Vulnerabilities') or []
+              )
+              print(path.stem, dict(counts))
+              blockers += counts['HIGH'] + counts['CRITICAL']
+          sys.exit(bool(blockers))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flowengine-image-audit
+          path: ${{ runner.temp }}/flowengine-image-audit/*.json
+          if-no-files-found: warn
