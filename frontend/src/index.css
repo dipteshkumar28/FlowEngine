@@ -1215,6 +1215,12 @@ input[type="range"] {
   color: var(--accent);
   border-color: var(--accent);
 }
+.panel > label:has(> input[placeholder="Search by workflow name"]) + p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
 .tenant-rows {
   display: grid;
 }
