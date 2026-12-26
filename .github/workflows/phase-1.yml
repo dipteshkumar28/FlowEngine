@@ -57,8 +57,16 @@ jobs:
           FLOWENGINE_TEST_DISPOSABLE_DEMO_EMAIL: ci-account@example.test
           FLOWENGINE_TEST_WORKSPACE_DEMO_EMAIL: ci-workspace@example.test
         run: |
-          REDIS_URL=redis://localhost:26379/1 npm run test:e2e -- --grep-invert 'workspaces\.spec\.js'
+          REDIS_URL=redis://localhost:26379/1 npm run test:e2e -- --grep-invert '(workspaces|recovery)\.spec\.js'
           REDIS_URL=redis://localhost:26379/2 npm run test:e2e -- tests/workspaces.spec.js
+      - name: Browser worker recovery test
+        run: |
+          backend/.venv/bin/python backend/scripts/seed_benchmark.py --prepare
+          docker build --tag flowengine-dev-backend ./backend
+          docker compose -f backend/infrastructure/benchmark/compose.yml --profile crash up -d --wait backend outbox recovery crash-worker
+          backend/.venv/bin/python backend/scripts/seed_benchmark.py
+          cd frontend
+          REDIS_URL=redis://localhost:26379/3 FLOWENGINE_DISPOSABLE_CRASH=1 npm run test:e2e -- tests/recovery.spec.js
   python-dependency-audit:
     runs-on: ubuntu-latest
     steps:
